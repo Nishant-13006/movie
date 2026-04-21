@@ -4,17 +4,18 @@ import { escapeHtml } from '../utils'
 interface NavbarProps {
   activeRoute: AppRoute
   searchQuery: string
+  showSearch: boolean
 }
 
 const navViews: Array<{ id: AppRoute; label: string }> = [
-  { id: '/', label: 'Home' },
+  { id: '/home', label: 'Home' },
   { id: '/watchlist', label: 'Watchlist' },
-  { id: '/add', label: 'Add Movie' },
-  { id: '/yt-list', label: 'YT Wishlist' },
+  { id: '/yt-list', label: 'YouTube List' },
   { id: '/story-search', label: 'Story Search' },
+  { id: '/login', label: 'Login/Profile' },
 ]
 
-export function renderNavbar({ activeRoute, searchQuery }: NavbarProps): string {
+export function renderNavbar({ activeRoute, searchQuery, showSearch }: NavbarProps): string {
   return `
     <header class="fixed inset-x-0 top-0 z-30 border-b border-white/10 bg-[var(--bg)]/95 backdrop-blur">
       <div class="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-4 px-4 py-4 sm:px-6">
@@ -27,14 +28,18 @@ export function renderNavbar({ activeRoute, searchQuery }: NavbarProps): string 
         </div>
 
         <div class="order-3 w-full sm:order-none sm:flex-1">
-          <label for="movieSearch" class="sr-only">Search movies</label>
-          <input
-            id="movieSearch"
-            type="search"
-            value="${escapeHtml(searchQuery)}"
-            placeholder="Search movies..."
-            class="w-full rounded-full border border-white/20 bg-[var(--panel)] px-4 py-2.5 text-sm text-white outline-none transition-all duration-200 placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30"
-          />
+          ${
+            showSearch
+              ? `<label for="movieSearch" class="sr-only">Search movies</label>
+                 <input
+                   id="movieSearch"
+                   type="search"
+                   value="${escapeHtml(searchQuery)}"
+                   placeholder="Search movies..."
+                   class="w-full rounded-full border border-white/20 bg-[var(--panel)] px-4 py-2.5 text-sm text-white outline-none transition-all duration-200 placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30"
+                 />`
+              : ''
+          }
         </div>
 
         <button

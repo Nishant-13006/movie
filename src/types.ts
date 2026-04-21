@@ -1,9 +1,11 @@
 export type AppRoute =
   | '/'
+  | '/home'
   | '/watchlist'
-  | '/add'
   | '/yt-list'
   | '/story-search'
+  | '/login'
+  | '/signup'
 
 export interface Movie {
   id: string
@@ -26,4 +28,12 @@ export interface YouTubeEntry {
 
 export interface StoryMovie extends Movie {
   description: string
+}
+
+export interface UpcomingMovie {
+  id: string
+  title: string
+  poster: string
+  releaseDate: string
+  trailerLink: string
 }

@@ -5,6 +5,8 @@ import { renderNavbar } from './components/Navbar'
 import { renderYouTubeCard } from './components/YouTubeCard'
 import { renderWatchlistItem } from './components/WatchlistItem'
 import { movieCatalog } from './data/movies'
+import { upcomingNews } from './data/upcoming'
+import { defaultYoutubeWishlist } from './data/youtube'
 import { escapeHtml } from './utils'
 import type {
   AppRoute,
@@ -56,7 +58,6 @@ const storyMoviePool: StoryMovie[] = [
 ]
 
 const rootElement = document.querySelector<HTMLDivElement>('#app')
-
 if (!rootElement) {
   throw new Error('Unable to find #app root element')
 }
@@ -77,29 +78,43 @@ function normalizeRoute(pathname: string): AppRoute {
   const trimmedPath = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname
   switch (trimmedPath) {
     case '/':
+    case '/home':
     case '/watchlist':
-    case '/add':
     case '/yt-list':
     case '/story-search':
+    case '/login':
+    case '/signup':
       return trimmedPath
     default:
       return '/'
   }
 }
 
+function toWatchlistEntry(movie: Movie): WatchlistEntry {
+  return {
+    ...movie,
+    watched: false,
+    notes: '',
+  }
+}
+
+function defaultWatchlist(): WatchlistEntry[] {
+  return movieCatalog.slice(0, 3).map(toWatchlistEntry)
+}
+
 function loadWatchlist(): WatchlistEntry[] {
   const stored = localStorage.getItem(WATCHLIST_STORAGE_KEY)
   if (!stored) {
-    return []
+    return defaultWatchlist()
   }
 
   try {
     const parsed: unknown = JSON.parse(stored)
     if (!Array.isArray(parsed)) {
-      return []
+      return defaultWatchlist()
     }
 
-    return parsed
+    const entries = parsed
       .filter((entry): entry is WatchlistEntry => {
         if (typeof entry !== 'object' || entry === null) {
           return false
@@ -118,24 +133,26 @@ function loadWatchlist(): WatchlistEntry[] {
         ...entry,
         notes: typeof entry.notes === 'string' ? entry.notes : '',
       }))
+
+    return entries.length ? entries : defaultWatchlist()
   } catch {
-    return []
+    return defaultWatchlist()
   }
 }
 
 function loadYoutubeWatchlist(): YouTubeEntry[] {
   const stored = localStorage.getItem(YOUTUBE_STORAGE_KEY)
   if (!stored) {
-    return []
+    return defaultYoutubeWishlist
   }
 
   try {
     const parsed: unknown = JSON.parse(stored)
     if (!Array.isArray(parsed)) {
-      return []
+      return defaultYoutubeWishlist
     }
 
-    return parsed.filter((entry): entry is YouTubeEntry => {
+    const entries = parsed.filter((entry): entry is YouTubeEntry => {
       if (typeof entry !== 'object' || entry === null) {
         return false
       }
@@ -148,8 +165,10 @@ function loadYoutubeWatchlist(): YouTubeEntry[] {
         typeof candidate.thumbnail === 'string'
       )
     })
+
+    return entries.length ? entries : defaultYoutubeWishlist
   } catch {
-    return []
+    return defaultYoutubeWishlist
   }
 }
 
@@ -170,13 +189,24 @@ function navigateTo(route: AppRoute): void {
   renderApp()
 }
 
+function createCustomMovie(title: string): Movie {
+  return {
+    id: `custom-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+    title,
+    rating: 'Unrated',
+    poster: `https://picsum.photos/seed/${encodeURIComponent(title.toLowerCase().replaceAll(' ', '-'))}/300/450`,
+  }
+}
+
 function findMovieById(id: string): Movie | undefined {
   return movieCatalog.find((movie) => movie.id === id) ?? storyMoviePool.find((movie) => movie.id === id)
 }
 
 function addToWatchlist(movie: Movie, notes = ''): void {
-  const alreadyAdded = watchlist.some((entry) => entry.id === movie.id)
-  if (alreadyAdded) {
+  const normalizedTitle = movie.title.toLowerCase().trim()
+  const exists = watchlist.some((entry) => entry.title.toLowerCase().trim() === normalizedTitle)
+
+  if (exists) {
     navigateTo('/watchlist')
     return
   }
@@ -292,80 +322,98 @@ function removeYoutubeEntry(id: string): void {
   renderApp()
 }
 
+function renderLandingView(): string {
+  return `
+    <section class="mt-12 flex min-h-[65vh] items-center justify-center px-4">
+      <div class="w-full max-w-3xl rounded-2xl bg-[var(--panel)]/45 p-8 text-center shadow-lg sm:p-12">
+        <p class="text-sm uppercase tracking-[0.3em] text-[var(--accent)]">CineList</p>
+        <h1 class="mt-4 text-4xl font-bold text-[var(--text-primary)] sm:text-5xl">Track Movies Like IMDb Pros</h1>
+        <p class="mt-4 text-lg text-[var(--text-secondary)]">Discover trending films, build your watchlist, and keep your trailer queue in one sleek place.</p>
+        <div class="mt-8 flex flex-wrap items-center justify-center gap-4">
+          <button type="button" data-route="/login" class="action-btn rounded-xl bg-[var(--accent)] px-6 py-3 text-base font-semibold text-black">Login</button>
+          <button type="button" data-route="/signup" class="action-btn rounded-xl border border-white/20 bg-[var(--panel)] px-6 py-3 text-base font-semibold text-[var(--text-primary)]">Signup</button>
+        </div>
+      </div>
+    </section>
+  `
+}
+
 function renderHomeView(): string {
   const visibleMovies = filteredItems(movieCatalog)
-  const visibleWatchlist = filteredItems(watchlist)
-  const visibleYoutubeItems = filteredItems(youtubeWatchlist)
+  const visibleUpcoming = filteredItems(upcomingNews)
 
-  const trendingCards = visibleMovies
-    .map((movie) =>
-      renderMovieCard({
-        movie,
-        isInWatchlist: watchlist.some((entry) => entry.id === movie.id),
-      }),
-    )
-    .join('')
+  const trendingItems = visibleMovies.map((movie) =>
+    renderMovieCard({
+      movie,
+      isInWatchlist: watchlist.some((entry) => entry.id === movie.id),
+    }),
+  )
 
-  const watchlistPreviewCards = visibleWatchlist
-    .map((entry) => renderMovieCard({ movie: entry, isInWatchlist: true }))
-    .join('')
-
-  const youtubePreviewCards = visibleYoutubeItems
-    .map((entry) =>
-      renderYouTubeCard({
-        id: entry.id,
-        title: entry.title,
-        thumbnail: entry.thumbnail,
-      }),
+  const upcomingRows = visibleUpcoming
+    .map(
+      (item) => `
+        <article class="w-full rounded-xl bg-[var(--panel)] p-3 shadow-lg">
+          <div class="flex items-center gap-4">
+            <img src="${item.poster}" alt="${escapeHtml(item.title)} poster" class="h-24 w-16 rounded-md object-cover" loading="lazy" />
+            <div class="flex min-w-0 flex-1 items-center justify-between gap-3">
+              <div class="min-w-0">
+                <p class="truncate text-lg font-bold text-[var(--text-primary)]">${escapeHtml(item.title)}</p>
+                <p class="text-sm text-[var(--text-secondary)]">${escapeHtml(item.releaseDate)}</p>
+              </div>
+              <a href="${item.trailerLink}" target="_blank" rel="noreferrer" class="action-btn whitespace-nowrap rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black">Watch Trailer</a>
+            </div>
+          </div>
+        </article>
+      `,
     )
     .join('')
 
   return `
-    <section class="mt-8 space-y-2 px-1 sm:px-2">
-      <p class="text-xs uppercase tracking-[0.28em] text-[var(--accent)]">Browse</p>
-      <h1 class="text-2xl font-bold text-[var(--text-primary)] sm:text-3xl">Discover your next movie night</h1>
+    <section class="mt-8 px-4">
+      <h1 class="text-3xl font-bold text-[var(--text-primary)]">Home</h1>
     </section>
 
     ${renderHorizontalSection({
       title: 'Trending Movies',
-      cardsMarkup: trendingCards,
+      items: trendingItems,
       emptyMessage: 'No trending titles match your search.',
     })}
 
-    ${renderHorizontalSection({
-      title: 'Watchlist Preview',
-      cardsMarkup: watchlistPreviewCards,
-      emptyMessage: 'Your watchlist is empty. Add a movie to get started.',
-    })}
-
-    ${renderHorizontalSection({
-      title: 'YouTube List',
-      cardsMarkup: youtubePreviewCards,
-      emptyMessage: 'No saved videos yet. Add some on the YT Wishlist page.',
-    })}
+    <section class="mt-10 space-y-4 px-4">
+      <h2 class="text-2xl font-bold text-[var(--text-primary)]">News / Upcoming Movies</h2>
+      <div class="flex flex-col gap-4">
+        ${upcomingRows || '<p class="text-sm text-[var(--text-secondary)]">No upcoming titles match your search.</p>'}
+      </div>
+    </section>
   `
 }
 
 function renderWatchlistView(): string {
   const visibleWatchlist = filteredItems(watchlist)
-  const horizontalCards = visibleWatchlist
-    .map((entry) => renderMovieCard({ movie: entry, isInWatchlist: true }))
-    .join('')
+  const watchlistCards = visibleWatchlist.map((entry) =>
+    renderMovieCard({ movie: entry, isInWatchlist: true }),
+  )
 
   return `
-    <section class="mt-8 flex items-center justify-between px-1 sm:px-2">
-      <h1 class="text-2xl font-bold text-[var(--text-primary)] sm:text-3xl">Your Watchlist</h1>
-      <span class="rounded-full bg-white/10 px-3 py-1 text-xs text-[var(--text-secondary)]">${watchlist.length} saved</span>
+    <section class="mt-8 space-y-4 px-4">
+      <h1 class="text-3xl font-bold text-[var(--text-primary)]">Watchlist</h1>
+      <form id="watchlistQuickAddForm" class="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div class="w-full sm:flex-1">
+          <label for="watchlistQuickTitle" class="sr-only">Movie name</label>
+          <input id="watchlistQuickTitle" name="watchlistQuickTitle" required placeholder="Type movie name" class="w-full rounded-xl border border-white/20 bg-[#121212] px-4 py-3 text-base text-[var(--text-primary)] outline-none transition-all duration-200 placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30" />
+        </div>
+        <button type="submit" class="action-btn rounded-xl bg-[var(--accent)] px-5 py-3 text-base font-semibold text-black">Add</button>
+      </form>
     </section>
 
     ${renderHorizontalSection({
       title: 'Saved Movies',
-      cardsMarkup: horizontalCards,
-      emptyMessage: 'Watchlist is empty. Add movies from Home or Story Search.',
+      items: watchlistCards,
+      emptyMessage: 'Your watchlist is empty.',
     })}
 
-    <section class="mt-10 space-y-4 rounded-2xl bg-[var(--panel)]/40 p-4 shadow-md sm:p-5">
-      <h2 class="text-xl font-bold text-[var(--text-primary)] sm:text-2xl">Manage Queue</h2>
+    <section class="mt-10 space-y-4 rounded-2xl bg-[var(--panel)]/40 p-4 shadow-lg sm:p-5">
+      <h2 class="text-2xl font-bold text-[var(--text-primary)]">Manage Queue</h2>
       <div class="flex flex-col gap-4">
         ${
           visibleWatchlist.length
@@ -379,122 +427,105 @@ function renderWatchlistView(): string {
                   })
                 })
                 .join('')
-            : '<div class="rounded-xl border border-dashed border-white/20 px-4 py-12 text-center text-sm text-[var(--text-secondary)]">No items yet. Add movies and they will show here instantly.</div>'
+            : '<div class="rounded-xl border border-dashed border-white/20 px-4 py-12 text-center text-sm text-[var(--text-secondary)]">No items in watchlist.</div>'
         }
       </div>
     </section>
   `
 }
 
-function renderAddMovieView(): string {
-  return `
-    <section class="flex min-h-[58vh] items-center justify-center">
-      <form id="addMovieForm" class="w-full max-w-xl space-y-4 rounded-2xl bg-[var(--panel)] p-5 shadow-md sm:p-6">
-        <h2 class="text-2xl font-bold text-[var(--text-primary)]">Add Movie</h2>
-
-        <div class="space-y-2">
-          <label for="movieTitle" class="text-sm text-[var(--text-secondary)]">Movie name</label>
-          <input
-            id="movieTitle"
-            name="movieTitle"
-            required
-            placeholder="Enter movie title"
-            class="w-full rounded-xl border border-white/20 bg-[#121212] px-4 py-3 text-sm text-[var(--text-primary)] outline-none transition-all duration-200 placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30"
-          />
-        </div>
-
-        <div class="space-y-2">
-          <label for="movieNotes" class="text-sm text-[var(--text-secondary)]">Notes (optional)</label>
-          <textarea
-            id="movieNotes"
-            name="movieNotes"
-            rows="4"
-            placeholder="Genre, vibe, who recommended it..."
-            class="w-full resize-none rounded-xl border border-white/20 bg-[#121212] px-4 py-3 text-sm text-[var(--text-primary)] outline-none transition-all duration-200 placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30"
-          ></textarea>
-        </div>
-
-        <button type="submit" class="action-btn w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-black">Add to Watchlist</button>
-      </form>
-    </section>
-  `
-}
-
 function renderYoutubeView(): string {
   const visibleYoutubeItems = filteredItems(youtubeWatchlist)
-  const youtubeCards = visibleYoutubeItems
-    .map((entry) =>
-      renderYouTubeCard({
-        id: entry.id,
-        title: entry.title,
-        thumbnail: entry.thumbnail,
-      }),
-    )
-    .join('')
+  const youtubeCards = visibleYoutubeItems.map((entry) =>
+    renderYouTubeCard({
+      id: entry.id,
+      title: entry.title,
+      thumbnail: entry.thumbnail,
+    }),
+  )
 
   return `
-    <section class="mt-8 px-1 sm:px-2">
-      <h1 class="text-2xl font-bold text-[var(--text-primary)] sm:text-3xl">YouTube Watchlist</h1>
-    </section>
-
-    <section class="mt-8 rounded-2xl bg-[var(--panel)]/40 p-4 shadow-md sm:p-6">
-      <form id="ytForm" class="grid gap-4 md:grid-cols-[1fr_2fr_auto] md:items-end">
+    <section class="mt-8 space-y-4 px-4">
+      <h1 class="text-3xl font-bold text-[var(--text-primary)]">YouTube Watchlist</h1>
+      <form id="ytForm" class="grid gap-3 md:grid-cols-[1fr_2fr_auto] md:items-end">
         <div class="space-y-2">
-          <label for="ytTitle" class="text-sm text-[var(--text-secondary)]">Video title</label>
-          <input id="ytTitle" name="ytTitle" required placeholder="Enter title" class="w-full rounded-xl border border-white/20 bg-[#121212] px-4 py-3 text-sm text-[var(--text-primary)] outline-none transition-all duration-200 placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30" />
+          <label for="ytTitle" class="text-sm text-[var(--text-secondary)]">Title</label>
+          <input id="ytTitle" name="ytTitle" required placeholder="Video title" class="w-full rounded-xl border border-white/20 bg-[#121212] px-4 py-3 text-base text-[var(--text-primary)] outline-none transition-all duration-200 placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30" />
         </div>
         <div class="space-y-2">
           <label for="ytLink" class="text-sm text-[var(--text-secondary)]">YouTube link</label>
-          <input id="ytLink" name="ytLink" required placeholder="https://youtube.com/watch?v=..." class="w-full rounded-xl border border-white/20 bg-[#121212] px-4 py-3 text-sm text-[var(--text-primary)] outline-none transition-all duration-200 placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30" />
+          <input id="ytLink" name="ytLink" required placeholder="https://youtube.com/watch?v=..." class="w-full rounded-xl border border-white/20 bg-[#121212] px-4 py-3 text-base text-[var(--text-primary)] outline-none transition-all duration-200 placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30" />
         </div>
-        <button type="submit" class="action-btn h-[46px] rounded-xl bg-[var(--accent)] px-5 text-sm font-semibold text-black">Add</button>
+        <button type="submit" class="action-btn rounded-xl bg-[var(--accent)] px-5 py-3 text-base font-semibold text-black">Add</button>
       </form>
     </section>
 
     ${renderHorizontalSection({
-      title: 'YouTube Watchlist',
-      cardsMarkup: youtubeCards,
-      emptyMessage: 'Add links above to build your YouTube watchlist.',
+      title: 'YouTube Wishlist',
+      items: youtubeCards,
+      emptyMessage: 'No saved videos.',
     })}
   `
 }
 
 function renderStorySearchView(): string {
   const results = getStoryResults()
-  const storyCards = results
-    .map((movie) =>
-      renderMovieCard({
-        movie,
-        isInWatchlist: watchlist.some((entry) => entry.id === movie.id),
-      }),
-    )
-    .join('')
+  const storyCards = results.map((movie) =>
+    renderMovieCard({
+      movie,
+      isInWatchlist: watchlist.some((entry) => entry.id === movie.id),
+    }),
+  )
 
   return `
-    <section class="mt-8 flex min-h-[36vh] flex-col items-center justify-center rounded-2xl bg-[var(--panel)]/40 p-6 shadow-md sm:p-8">
-      <h1 class="text-2xl font-bold text-[var(--text-primary)] sm:text-3xl">Storyline Search</h1>
-      <p class="mt-2 text-sm text-[var(--text-secondary)]">Describe a movie idea and browse matching picks.</p>
+    <section class="mt-8 flex min-h-[36vh] flex-col items-center justify-center rounded-2xl bg-[var(--panel)]/40 p-6 shadow-lg sm:p-8">
+      <h1 class="text-3xl font-bold text-[var(--text-primary)]">Story Search</h1>
+      <p class="mt-2 text-base text-[var(--text-secondary)]">Describe a movie and get matching dummy results.</p>
       <div class="mt-6 w-full max-w-2xl">
         <label for="storyQuery" class="sr-only">Search by storyline</label>
-        <input id="storyQuery" value="${escapeHtml(storyQuery)}" placeholder="Try: space movie with robots" class="w-full rounded-full border border-white/20 bg-[#111111] px-5 py-3 text-sm text-[var(--text-primary)] outline-none transition-all duration-200 placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30" />
+        <input id="storyQuery" value="${escapeHtml(storyQuery)}" placeholder="Try: space movie with robots" class="w-full rounded-full border border-white/20 bg-[#111111] px-5 py-3 text-base text-[var(--text-primary)] outline-none transition-all duration-200 placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30" />
       </div>
     </section>
 
     ${renderHorizontalSection({
       title: 'Story Matches',
-      cardsMarkup: storyCards,
-      emptyMessage: 'No matches found. Try a broader description.',
+      items: storyCards,
+      emptyMessage: 'No matches found. Try another description.',
     })}
   `
 }
 
+function renderAuthPage(title: string, subtitle: string, formId: string, buttonText: string): string {
+  return `
+    <section class="mt-12 flex min-h-[65vh] items-center justify-center px-4">
+      <form id="${formId}" class="w-full max-w-md space-y-4 rounded-2xl bg-[var(--panel)] p-6 shadow-lg sm:p-7">
+        <h1 class="text-3xl font-bold text-[var(--text-primary)]">${escapeHtml(title)}</h1>
+        <p class="text-base text-[var(--text-secondary)]">${escapeHtml(subtitle)}</p>
+        <div class="space-y-2">
+          <label for="${formId}-email" class="text-sm text-[var(--text-secondary)]">Email</label>
+          <input id="${formId}-email" type="email" required class="w-full rounded-xl border border-white/20 bg-[#121212] px-4 py-3 text-base text-[var(--text-primary)] outline-none transition-all duration-200 focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30" />
+        </div>
+        <div class="space-y-2">
+          <label for="${formId}-password" class="text-sm text-[var(--text-secondary)]">Password</label>
+          <input id="${formId}-password" type="password" required class="w-full rounded-xl border border-white/20 bg-[#121212] px-4 py-3 text-base text-[var(--text-primary)] outline-none transition-all duration-200 focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30" />
+        </div>
+        <button type="submit" class="action-btn w-full rounded-xl bg-[var(--accent)] px-5 py-3 text-base font-semibold text-black">${escapeHtml(buttonText)}</button>
+      </form>
+    </section>
+  `
+}
+
 function renderCurrentView(): string {
-  if (currentRoute === '/watchlist') {
-    return renderWatchlistView()
+  if (currentRoute === '/') {
+    return renderLandingView()
   }
 
-  if (currentRoute === '/add') {
-    return renderAddMovieView()
+  if (currentRoute === '/home') {
+    return renderHomeView()
+  }
+
+  if (currentRoute === '/watchlist') {
+    return renderWatchlistView()
   }
 
   if (currentRoute === '/yt-list') {
@@ -505,13 +536,19 @@ function renderCurrentView(): string {
     return renderStorySearchView()
   }
 
-  return renderHomeView()
+  if (currentRoute === '/login') {
+    return renderAuthPage('Login', 'Sign in to continue your watch journey.', 'loginForm', 'Submit')
+  }
+
+  return renderAuthPage('Signup', 'Create an account to save your lists.', 'signupForm', 'Submit')
 }
 
 function renderApp(): void {
+  const showSearch = currentRoute !== '/' && currentRoute !== '/login' && currentRoute !== '/signup'
+
   appRoot.innerHTML = `
     <div class="min-h-screen bg-[var(--bg)] text-[var(--text-primary)]">
-      ${renderNavbar({ activeRoute: currentRoute, searchQuery })}
+      ${renderNavbar({ activeRoute: currentRoute, searchQuery, showSearch })}
       <main class="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pb-12 pt-[172px] sm:gap-6 sm:px-6 sm:pb-14 sm:pt-[136px]">
         ${renderCurrentView()}
       </main>
@@ -525,11 +562,7 @@ function handleClick(event: MouseEvent): void {
   const routeButton = target.closest<HTMLElement>('[data-route]')
   if (routeButton?.dataset.route) {
     const route = normalizeRoute(routeButton.dataset.route)
-    if (route !== currentRoute) {
-      navigateTo(route)
-    } else {
-      renderApp()
-    }
+    navigateTo(route)
     return
   }
 
@@ -598,30 +631,19 @@ function handleSubmit(event: SubmitEvent): void {
 
   event.preventDefault()
 
-  if (target.id === 'addMovieForm') {
-    const titleInput = target.querySelector<HTMLInputElement>('#movieTitle')
-    const notesInput = target.querySelector<HTMLTextAreaElement>('#movieNotes')
+  if (target.id === 'watchlistQuickAddForm') {
+    const titleInput = target.querySelector<HTMLInputElement>('#watchlistQuickTitle')
 
-    if (!titleInput || !notesInput) {
+    if (!titleInput) {
       return
     }
 
     const title = titleInput.value.trim()
-    const notes = notesInput.value.trim()
-
     if (!title) {
       return
     }
 
-    const id = `custom-${Date.now()}-${Math.floor(Math.random() * 10000)}`
-    const newMovie: Movie = {
-      id,
-      title,
-      rating: 'Unrated',
-      poster: `https://picsum.photos/seed/${encodeURIComponent(title.toLowerCase().replaceAll(' ', '-'))}/300/450`,
-    }
-
-    addToWatchlist(newMovie, notes)
+    addToWatchlist(createCustomMovie(title))
     target.reset()
     return
   }
@@ -643,6 +665,11 @@ function handleSubmit(event: SubmitEvent): void {
 
     addYoutubeEntry(title, link)
     target.reset()
+    return
+  }
+
+  if (target.id === 'loginForm' || target.id === 'signupForm') {
+    navigateTo('/home')
   }
 }
 
