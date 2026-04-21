@@ -42,7 +42,7 @@ body {
 }
 
 .action-btn:hover:not(:disabled) {
-  transform: scale(1.03);
+  transform: scale(1.05);
   filter: brightness(0.92);
   box-shadow: 0 14px 24px rgba(0, 0, 0, 0.35);
 }

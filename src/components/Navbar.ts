@@ -1,25 +1,21 @@
 import type { AppRoute } from '../types'
-import { escapeHtml } from '../utils'
 
 interface NavbarProps {
   activeRoute: AppRoute
-  searchQuery: string
-  showSearch: boolean
 }
 
 const navViews: Array<{ id: AppRoute; label: string }> = [
   { id: '/home', label: 'Home' },
   { id: '/watchlist', label: 'Watchlist' },
-  { id: '/yt-list', label: 'YouTube List' },
+  { id: '/yt-list', label: 'YT List' },
   { id: '/story-search', label: 'Story Search' },
-  { id: '/login', label: 'Login/Profile' },
 ]
 
-export function renderNavbar({ activeRoute, searchQuery, showSearch }: NavbarProps): string {
+export function renderNavbar({ activeRoute }: NavbarProps): string {
   return `
-    <header class="fixed inset-x-0 top-0 z-30 border-b border-white/10 bg-[var(--bg)]/95 backdrop-blur">
-      <div class="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-4 px-4 py-4 sm:px-6">
-        <div class="flex min-w-[150px] items-center gap-3 sm:flex-none">
+    <header class="fixed inset-x-0 top-0 z-40 border-b border-white/10 bg-[var(--bg)]/95 backdrop-blur">
+      <div class="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
+        <div class="flex items-center gap-3">
           <div class="grid h-9 w-9 place-items-center rounded-full bg-[var(--accent)] text-sm font-bold text-black">C</div>
           <div>
             <p class="logo-text text-2xl leading-none text-white">CineList</p>
@@ -27,31 +23,10 @@ export function renderNavbar({ activeRoute, searchQuery, showSearch }: NavbarPro
           </div>
         </div>
 
-        <div class="order-3 w-full sm:order-none sm:flex-1">
-          ${
-            showSearch
-              ? `<label for="movieSearch" class="sr-only">Search movies</label>
-                 <input
-                   id="movieSearch"
-                   type="search"
-                   value="${escapeHtml(searchQuery)}"
-                   placeholder="Search movies..."
-                   class="w-full rounded-full border border-white/20 bg-[var(--panel)] px-4 py-2.5 text-sm text-white outline-none transition-all duration-200 placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30"
-                 />`
-              : ''
-          }
-        </div>
-
-        <button
-          type="button"
-          aria-label="Profile"
-          class="action-btn ml-auto grid h-10 w-10 place-items-center rounded-full border border-white/20 bg-[var(--panel)] text-sm font-semibold text-[var(--text-primary)]"
-        >
-          N
-        </button>
+        <button type="button" data-logout="true" class="action-btn rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black">Logout</button>
       </div>
 
-      <div class="border-t border-white/10">
+      <div class="border-t border-white/10 bg-[var(--bg)]/95">
         <nav class="hide-scrollbar mx-auto flex w-full max-w-6xl items-center gap-3 overflow-x-auto px-4 py-3 sm:px-6">
           ${navViews
             .map((view) => {
