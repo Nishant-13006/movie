@@ -1,0 +1,61 @@
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #0f0f0f;
+  --panel: #1a1a1a;
+  --accent: #f5c518;
+  --text-primary: #f3f3f3;
+  --text-secondary: #b9b9b9;
+  --shadow-color: 0 10px 20px rgba(0, 0, 0, 0.28);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: 'Space Grotesk', 'Trebuchet MS', sans-serif;
+  color: var(--text-primary);
+  background:
+    radial-gradient(circle at 7% 18%, rgba(245, 197, 24, 0.18), transparent 34%),
+    radial-gradient(circle at 93% 8%, rgba(245, 197, 24, 0.12), transparent 25%),
+    linear-gradient(170deg, #141414 0%, #0f0f0f 55%, #121212 100%);
+}
+
+#app {
+  min-height: 100vh;
+}
+
+.logo-text {
+  font-family: 'Barlow Condensed', 'Segoe UI', sans-serif;
+  letter-spacing: 0.02em;
+}
+
+.action-btn {
+  transition: all 0.2s ease;
+}
+
+.action-btn:hover:not(:disabled) {
+  transform: scale(1.03);
+  filter: brightness(0.92);
+  box-shadow: 0 14px 24px rgba(0, 0, 0, 0.35);
+}
+
+.movie-card {
+  box-shadow: 0 14px 26px rgba(0, 0, 0, 0.35);
+}
+
+.hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
