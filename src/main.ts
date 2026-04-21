@@ -2,6 +2,7 @@ import './style.css'
 import { renderHorizontalSection } from './components/HorizontalSection'
 import { renderMovieCard } from './components/MovieCard'
 import { renderNavbar } from './components/Navbar'
+import { ProtectedRoute } from './components/ProtectedRoute'
 import { renderYouTubeCard } from './components/YouTubeCard'
 import { renderWatchlistItem } from './components/WatchlistItem'
 import { movieCatalog } from './data/movies'
@@ -16,7 +17,7 @@ import type {
   YouTubeEntry,
 } from './types'
 
-const AUTH_STORAGE_KEY = 'cinelist-is-logged-in'
+const AUTH_STORAGE_KEY = 'isLoggedIn'
 const WATCHLIST_STORAGE_KEY = 'cinelist-watchlist-v1'
 const YOUTUBE_STORAGE_KEY = 'cinelist-youtube-watchlist-v1'
 
@@ -102,9 +103,15 @@ function isProtectedRoute(route: AppRoute): boolean {
 
 function resolveRoute(route: AppRoute): AppRoute {
   const loggedIn = isLoggedIn()
+  const resolvedProtectedRoute = ProtectedRoute({
+    route,
+    isAuthenticated: loggedIn,
+    protectedRoutes,
+    redirectTo: '/login',
+  })
 
-  if (isProtectedRoute(route) && !loggedIn) {
-    return '/login'
+  if (resolvedProtectedRoute !== route) {
+    return resolvedProtectedRoute
   }
 
   if ((route === '/login' || route === '/signup') && loggedIn) {
@@ -342,10 +349,7 @@ function removeYoutubeEntry(id: string): void {
 }
 
 function logout(): void {
-  localStorage.clear()
-  watchlist = defaultWatchlist()
-  youtubeWatchlist = [...defaultYoutubeWishlist]
-  storyQuery = ''
+  localStorage.removeItem(AUTH_STORAGE_KEY)
   navigateTo('/login', true)
 }
 
@@ -376,7 +380,7 @@ function renderHomeView(): string {
   const upcomingRows = upcomingNews
     .map(
       (item) => `
-        <article class="w-full rounded-xl bg-[var(--panel)] p-3 shadow-lg">
+        <article class="mb-4 w-full rounded-xl bg-[var(--panel)] p-4 shadow-md">
           <div class="flex items-center gap-4">
             <img src="${item.poster}" alt="${escapeHtml(item.title)} poster" class="h-24 w-16 rounded-md object-cover" loading="lazy" />
             <div class="flex min-w-0 flex-1 items-center justify-between gap-3">
@@ -516,7 +520,7 @@ function renderStorySearchView(): string {
 function renderAuthPage(title: string, formId: string): string {
   return `
     <section class="relative min-h-screen overflow-hidden">
-      <img src="https://picsum.photos/seed/cinema-wall/1920/1080" alt="Cinema background" class="absolute inset-0 h-full w-full object-cover opacity-35" />
+      <img src="https://picsum.photos/seed/cinema-wall/1920/1080" alt="Cinema background" class="absolute inset-0 h-full w-full object-cover opacity-35 blur-[1.5px]" />
       <div class="absolute inset-0 bg-black/70"></div>
       <div class="relative z-10 flex min-h-screen items-center justify-center px-4">
         <form id="${formId}" class="w-full max-w-[430px] space-y-4 rounded-2xl bg-[var(--panel)]/95 p-8 shadow-lg">
@@ -565,7 +569,15 @@ function renderCurrentView(): string {
 }
 
 function renderApp(): void {
-  const showNavbar = isProtectedRoute(currentRoute)
+  const guardedRoute = resolveRoute(currentRoute)
+  if (guardedRoute !== currentRoute) {
+    currentRoute = guardedRoute
+    if (window.location.pathname !== guardedRoute) {
+      window.history.replaceState({}, '', guardedRoute)
+    }
+  }
+
+  const showNavbar = isLoggedIn() && isProtectedRoute(currentRoute)
 
   appRoot.innerHTML = `
     <div class="min-h-screen bg-[var(--bg)] text-[var(--text-primary)]">
@@ -688,8 +700,6 @@ function handleSubmit(event: SubmitEvent): void {
 
   if (target.id === 'loginForm' || target.id === 'signupForm') {
     localStorage.setItem(AUTH_STORAGE_KEY, 'true')
-    saveWatchlist()
-    saveYoutubeWatchlist()
     navigateTo('/home', true)
   }
 }
